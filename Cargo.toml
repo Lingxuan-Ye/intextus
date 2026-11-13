@@ -7,7 +7,7 @@ categories = ["data-structures", "no-std", "no-std::no-alloc"]
 repository = "https://github.com/Lingxuan-Ye/intextus"
 readme = "README.md"
 license = "MIT"
-description = "Inline collections."
+description = "Inline collections and string."
 
 [dependencies.serde_core]
 version = "1.0.228"
