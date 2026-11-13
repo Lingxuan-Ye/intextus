@@ -1,5 +1,5 @@
+use super::super::deque::InlineDeque;
 use super::InlineVec;
-use crate::deque::InlineDeque;
 use core::cmp::Ordering;
 
 impl<T, const N: usize, U, const M: usize> PartialEq<InlineVec<U, M>> for InlineVec<T, N>

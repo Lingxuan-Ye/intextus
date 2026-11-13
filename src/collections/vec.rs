@@ -1,8 +1,8 @@
 pub use self::iter::IntoIter;
 
+use super::error::{Error, UpperBound};
 use crate::buf;
 use crate::buf::Buf;
-use crate::error::{Error, UpperBound};
 use core::borrow::{Borrow, BorrowMut};
 use core::fmt;
 use core::hash::{Hash, Hasher};
@@ -74,7 +74,8 @@ impl<T, const N: usize> InlineVec<T, N> {
 
     pub fn push_mut(&mut self, value: T) -> Result<&mut T, Error<T>> {
         if self.len == N {
-            return Err(Error::capacity_overflow().with_value(value));
+            let error = Error::capacity_exceeded().with_value(value);
+            return Err(error);
         }
         let index = self.len;
         let slot = unsafe { self.buf.write(index, value) };
@@ -88,7 +89,8 @@ impl<T, const N: usize> InlineVec<T, N> {
         }
         self.len -= 1;
         let index = self.len;
-        unsafe { Some(self.buf.assume_init_read(index)) }
+        let value = unsafe { self.buf.assume_init_read(index) };
+        Some(value)
     }
 
     pub fn pop_if<F>(&mut self, predicate: F) -> Option<T>
@@ -106,10 +108,12 @@ impl<T, const N: usize> InlineVec<T, N> {
     pub fn insert_mut(&mut self, index: usize, value: T) -> Result<&mut T, Error<T>> {
         if index > self.len {
             let upper = UpperBound::Included(self.len);
-            return Err(Error::index_out_of_bounds(index, upper).with_value(value));
+            let error = Error::index_out_of_bounds(index, upper).with_value(value);
+            return Err(error);
         }
         if self.len == N {
-            return Err(Error::capacity_overflow().with_value(value));
+            let error = Error::capacity_exceeded().with_value(value);
+            return Err(error);
         }
         if index != self.len {
             unsafe {
@@ -152,11 +156,13 @@ impl<T, const N: usize> InlineVec<T, N> {
     pub const fn swap(&mut self, i: usize, j: usize) -> Result<(), Error> {
         if i >= self.len {
             let upper = UpperBound::Excluded(self.len);
-            return Err(Error::index_out_of_bounds(i, upper));
+            let error = Error::index_out_of_bounds(i, upper);
+            return Err(error);
         }
         if j >= self.len {
             let upper = UpperBound::Excluded(self.len);
-            return Err(Error::index_out_of_bounds(j, upper));
+            let error = Error::index_out_of_bounds(j, upper);
+            return Err(error);
         }
         unsafe {
             self.buf.swap(i, j);
@@ -198,7 +204,8 @@ impl<T, const N: usize> InlineVec<T, N> {
         T: Clone,
     {
         if len > N {
-            return Err(Error::capacity_overflow().with_value(value));
+            let error = Error::capacity_exceeded().with_value(value);
+            return Err(error);
         }
         if len <= self.len {
             self.truncate(len);
@@ -224,7 +231,8 @@ impl<T, const N: usize> InlineVec<T, N> {
         F: FnMut(usize) -> T,
     {
         if len > N {
-            return Err(Error::capacity_overflow());
+            let error = Error::capacity_exceeded();
+            return Err(error);
         }
         if len <= self.len {
             self.truncate(len);
@@ -254,18 +262,19 @@ impl<T, const N: usize> InlineVec<T, N> {
     pub const fn split_off(&mut self, at: usize) -> Result<Self, Error> {
         if at > self.len {
             let upper = UpperBound::Excluded(self.len);
-            return Err(Error::index_out_of_bounds(at, upper));
+            let error = Error::index_out_of_bounds(at, upper);
+            return Err(error);
         }
         let mut result = Self::new();
-        let dst_len = self.len - at;
+        let result_len = self.len - at;
         self.len = at;
         unsafe {
             let src_index = at;
             let dst_index = 0;
-            let count = dst_len;
+            let count = result_len;
             buf::copy_nonoverlapping(&self.buf, &mut result.buf, src_index, dst_index, count);
         }
-        result.len = dst_len;
+        result.len = result_len;
         Ok(result)
     }
 

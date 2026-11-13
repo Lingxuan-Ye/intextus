@@ -1,11 +1,13 @@
+use self::error::Error;
 use crate::buf;
 use crate::buf::Buf;
-use crate::error::StringError;
-use crate::vec::InlineVec;
+use crate::collections::vec::InlineVec;
 use core::borrow::{Borrow, BorrowMut};
 use core::fmt;
 use core::ops::{Deref, DerefMut, Index, IndexMut};
 use core::slice::SliceIndex;
+
+pub mod error;
 
 mod cmp;
 mod convert;
@@ -15,26 +17,26 @@ mod serde;
 
 #[derive(Clone, Default, Hash)]
 pub struct InlineString<const N: usize> {
-    vec: InlineVec<u8, N>,
+    bytes: InlineVec<u8, N>,
 }
 
 impl<const N: usize> InlineString<N> {
     pub const fn new() -> Self {
-        let vec = InlineVec::new();
-        Self { vec }
+        let bytes = InlineVec::new();
+        Self { bytes }
     }
 
-    pub fn from_utf8(bytes: &[u8]) -> Result<Self, StringError> {
+    pub fn from_utf8(bytes: &[u8]) -> Result<Self, Error> {
         let mut result = Self::new();
         result.push_utf8(bytes)?;
         Ok(result)
     }
 
     pub const unsafe fn from_utf8_unchecked(bytes: InlineVec<u8, N>) -> Self {
-        Self { vec: bytes }
+        Self { bytes }
     }
 
-    pub fn from_utf8_lossy(bytes: &[u8]) -> Result<Self, StringError> {
+    pub fn from_utf8_lossy(bytes: &[u8]) -> Result<Self, Error> {
         let mut result = Self::new();
         for chunk in bytes.utf8_chunks() {
             let valid = chunk.valid();
@@ -46,18 +48,20 @@ impl<const N: usize> InlineString<N> {
         Ok(result)
     }
 
-    pub fn from_utf16(bytes: &[u16]) -> Result<Self, StringError> {
+    pub fn from_utf16(bytes: &[u16]) -> Result<Self, Error> {
         let mut result = Self::new();
-        for char in char::decode_utf16(bytes.iter().copied()) {
-            let char = char.map_err(StringError::utf16_error)?;
+        let iter = bytes.iter().copied();
+        for char in char::decode_utf16(iter) {
+            let char = char.map_err(Error::utf16_error)?;
             result.push(char)?;
         }
         Ok(result)
     }
 
-    pub fn from_utf16_lossy(bytes: &[u16]) -> Result<Self, StringError> {
+    pub fn from_utf16_lossy(bytes: &[u16]) -> Result<Self, Error> {
         let mut result = Self::new();
-        for char in char::decode_utf16(bytes.iter().copied()) {
+        let iter = bytes.iter().copied();
+        for char in char::decode_utf16(iter) {
             let char = char.unwrap_or(char::REPLACEMENT_CHARACTER);
             result.push(char)?;
         }
@@ -69,185 +73,190 @@ impl<const N: usize> InlineString<N> {
     }
 
     pub const fn len(&self) -> usize {
-        self.vec.len()
+        self.bytes.len()
     }
 
     pub const fn is_empty(&self) -> bool {
-        self.vec.is_empty()
+        self.bytes.is_empty()
     }
 
     pub const fn is_full(&self) -> bool {
-        self.vec.is_full()
+        self.bytes.is_full()
     }
 
     pub const fn as_str(&self) -> &str {
-        let slice = self.vec.as_slice();
+        let slice = self.bytes.as_slice();
         unsafe { str::from_utf8_unchecked(slice) }
     }
 
     pub const fn as_mut_str(&mut self) -> &mut str {
-        let slice = self.vec.as_mut_slice();
+        let slice = self.bytes.as_mut_slice();
         unsafe { str::from_utf8_unchecked_mut(slice) }
     }
 
     pub const fn as_bytes(&self) -> &[u8] {
-        self.vec.as_slice()
+        self.bytes.as_slice()
     }
 
     pub const unsafe fn as_mut_vec(&mut self) -> &mut InlineVec<u8, N> {
-        &mut self.vec
+        &mut self.bytes
     }
 
     pub fn into_bytes(self) -> InlineVec<u8, N> {
-        self.vec
+        self.bytes
     }
 
-    pub const fn push(&mut self, char: char) -> Result<(), StringError> {
-        let len = self.vec.len();
+    pub const fn push(&mut self, char: char) -> Result<(), Error> {
+        let len = self.bytes.len();
         let char_len = char.len_utf8();
         if N - len < char_len {
-            return Err(StringError::capacity_overflow());
+            let error = Error::capacity_exceeded();
+            return Err(error);
         }
         unsafe {
             self.write(len, char);
-            self.vec.set_len(len + char_len);
+            self.bytes.set_len(len + char_len);
         }
         Ok(())
     }
 
-    pub const fn push_str(&mut self, string: &str) -> Result<(), StringError> {
-        let len = self.vec.len();
+    pub const fn push_str(&mut self, string: &str) -> Result<(), Error> {
+        let len = self.bytes.len();
         let string_len = string.len();
         if N - len < string_len {
-            return Err(StringError::capacity_overflow());
+            let error = Error::capacity_exceeded();
+            return Err(error);
         }
         unsafe {
-            self.vec
+            self.bytes
                 .as_mut_ptr()
                 .add(len)
                 .copy_from_nonoverlapping(string.as_ptr(), string_len);
-            self.vec.set_len(len + string_len);
+            self.bytes.set_len(len + string_len);
         }
         Ok(())
     }
 
     pub fn pop(&mut self) -> Option<char> {
         let char = self.as_str().chars().next_back()?;
-        let len = self.vec.len();
+        let len = self.bytes.len();
         let char_len = char.len_utf8();
         unsafe {
-            self.vec.set_len(len - char_len);
+            self.bytes.set_len(len - char_len);
         }
         Some(char)
     }
 
-    pub const fn insert(&mut self, index: usize, char: char) -> Result<(), StringError> {
+    pub const fn insert(&mut self, index: usize, char: char) -> Result<(), Error> {
         if !self.as_str().is_char_boundary(index) {
-            return Err(StringError::not_char_boundary(index));
+            let error = Error::not_char_boundary(index);
+            return Err(error);
         }
-        let len = self.vec.len();
+        let len = self.bytes.len();
         let char_len = char.len_utf8();
         if N - len < char_len {
-            return Err(StringError::capacity_overflow());
+            let error = Error::capacity_exceeded();
+            return Err(error);
         }
         if index != len {
             unsafe {
-                self.vec
+                self.bytes
                     .buf_mut()
                     .copy_within(index, index + char_len, len - index);
             }
         }
         unsafe {
             self.write(index, char);
-            self.vec.set_len(len + char_len);
+            self.bytes.set_len(len + char_len);
         }
         Ok(())
     }
 
-    pub const fn insert_str(&mut self, index: usize, string: &str) -> Result<(), StringError> {
+    pub const fn insert_str(&mut self, index: usize, string: &str) -> Result<(), Error> {
         if !self.as_str().is_char_boundary(index) {
-            return Err(StringError::not_char_boundary(index));
+            let error = Error::not_char_boundary(index);
+            return Err(error);
         }
-        let len = self.vec.len();
+        let len = self.bytes.len();
         let string_len = string.len();
         if N - len < string_len {
-            return Err(StringError::capacity_overflow());
+            let error = Error::capacity_exceeded();
+            return Err(error);
         }
         if index != len {
             unsafe {
-                self.vec
+                self.bytes
                     .buf_mut()
                     .copy_within(index, index + string_len, len - index);
             }
         }
         unsafe {
-            self.vec
+            self.bytes
                 .as_mut_ptr()
                 .add(index)
                 .copy_from_nonoverlapping(string.as_ptr(), string_len);
-            self.vec.set_len(len + string_len);
+            self.bytes.set_len(len + string_len);
         }
         Ok(())
     }
 
     pub fn remove(&mut self, index: usize) -> Option<char> {
         let char = self.as_str().get(index..)?.chars().next()?;
-        let len = self.vec.len();
+        let len = self.bytes.len();
         let char_len = char.len_utf8();
         let new_len = len - char_len;
         if index != new_len {
             unsafe {
-                self.vec
+                self.bytes
                     .buf_mut()
                     .copy_within(index + char_len, index, new_len - index);
             }
         }
         unsafe {
-            self.vec.set_len(new_len);
+            self.bytes.set_len(new_len);
         }
         Some(char)
     }
 
-    pub fn truncate(&mut self, len: usize) -> Result<(), StringError> {
-        if len > self.vec.len() {
-            return Ok(());
+    pub fn truncate(&mut self, len: usize) -> Result<(), Error> {
+        if len < self.bytes.len() && !self.as_str().is_char_boundary(len) {
+            let error = Error::not_char_boundary(len);
+            return Err(error);
         }
-        if !self.as_str().is_char_boundary(len) {
-            return Err(StringError::not_char_boundary(len));
-        }
-        self.vec.truncate(len);
+        self.bytes.truncate(len);
         Ok(())
     }
 
-    pub fn split_off(&mut self, at: usize) -> Result<Self, StringError> {
+    pub fn split_off(&mut self, at: usize) -> Result<Self, Error> {
         if !self.as_str().is_char_boundary(at) {
-            return Err(StringError::not_char_boundary(at));
+            let error = Error::not_char_boundary(at);
+            return Err(error);
         }
         let mut result = Self::new();
-        let dst_len = self.vec.len() - at;
+        let result_len = self.bytes.len() - at;
         unsafe {
-            self.vec.set_len(at);
+            self.bytes.set_len(at);
             let src_index = at;
             let dst_index = 0;
-            let count = dst_len;
+            let count = result_len;
             buf::copy_nonoverlapping(
-                self.vec.buf(),
-                result.vec.buf_mut(),
+                self.bytes.buf(),
+                result.bytes.buf_mut(),
                 src_index,
                 dst_index,
                 count,
             );
-            result.vec.set_len(dst_len);
+            result.bytes.set_len(result_len);
         }
         Ok(result)
     }
 
     pub fn clear(&mut self) {
-        self.vec.clear();
+        self.bytes.clear();
     }
 
     pub(crate) const fn buf(&self) -> &Buf<u8, N> {
-        self.vec.buf()
+        self.bytes.buf()
     }
 
     /// # Safety
@@ -258,7 +267,7 @@ impl<const N: usize> InlineString<N> {
     /// - `index + char.len_utf8() <= N`.
     pub(crate) const unsafe fn write(&mut self, index: usize, char: char) {
         let code = char as u32;
-        let dst = unsafe { self.vec.as_mut_ptr().add(index) };
+        let dst = unsafe { self.bytes.as_mut_ptr().add(index) };
         match char.len_utf8() {
             1 => unsafe {
                 *dst = code as u8;
@@ -281,23 +290,21 @@ impl<const N: usize> InlineString<N> {
         }
     }
 
-    const fn push_utf8(&mut self, bytes: &[u8]) -> Result<(), StringError> {
-        match str::from_utf8(bytes) {
-            Err(error) => Err(StringError::utf8_error(error)),
-            Ok(string) => self.push_str(string),
-        }
+    fn push_utf8(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        let string = str::from_utf8(bytes).map_err(Error::utf8_error)?;
+        self.push_str(string)
     }
 }
 
 impl<const N: usize> fmt::Debug for InlineString<N> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(self.as_str(), f)
+        self.as_str().fmt(f)
     }
 }
 
 impl<const N: usize> fmt::Display for InlineString<N> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(self.as_str(), f)
+        self.as_str().fmt(f)
     }
 }
 

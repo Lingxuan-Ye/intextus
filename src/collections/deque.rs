@@ -1,8 +1,8 @@
 pub use self::iter::{IntoIter, Iter, IterMut};
 
+use super::error::{Error, UpperBound};
 use crate::buf;
 use crate::buf::{Buf, Span};
-use crate::error::{Error, IndexOutOfBounds, UpperBound};
 use core::cmp::Ordering;
 use core::fmt;
 use core::hash::{Hash, Hasher};
@@ -84,14 +84,16 @@ impl<T, const N: usize> InlineDeque<T, N> {
         if index >= self.len {
             return None;
         }
-        unsafe { Some(self.get_unchecked(index)) }
+        let value = unsafe { self.get_unchecked(index) };
+        Some(value)
     }
 
     pub fn get_mut(&mut self, index: usize) -> Option<&mut T> {
         if index >= self.len {
             return None;
         }
-        unsafe { Some(self.get_unchecked_mut(index)) }
+        let value = unsafe { self.get_unchecked_mut(index) };
+        Some(value)
     }
 
     pub unsafe fn get_unchecked(&self, index: usize) -> &T {
@@ -113,11 +115,13 @@ impl<T, const N: usize> InlineDeque<T, N> {
     }
 
     pub fn back(&self) -> Option<&T> {
-        self.get(self.len.wrapping_sub(1))
+        let index = self.len.wrapping_sub(1);
+        self.get(index)
     }
 
     pub fn back_mut(&mut self) -> Option<&mut T> {
-        self.get_mut(self.len.wrapping_sub(1))
+        let index = self.len.wrapping_sub(1);
+        self.get_mut(index)
     }
 
     pub fn push_front(&mut self, value: T) -> Result<(), Error<T>> {
@@ -126,7 +130,8 @@ impl<T, const N: usize> InlineDeque<T, N> {
 
     pub fn push_front_mut(&mut self, value: T) -> Result<&mut T, Error<T>> {
         if self.len == N {
-            return Err(Error::capacity_overflow().with_value(value));
+            let error = Error::capacity_exceeded().with_value(value);
+            return Err(error);
         }
         let index = Buf::<T, N>::wrap_sub(self.head, 1);
         let slot = unsafe { self.buf.write(index, value) };
@@ -141,7 +146,8 @@ impl<T, const N: usize> InlineDeque<T, N> {
 
     pub fn push_back_mut(&mut self, value: T) -> Result<&mut T, Error<T>> {
         if self.len == N {
-            return Err(Error::capacity_overflow().with_value(value));
+            let error = Error::capacity_exceeded().with_value(value);
+            return Err(error);
         }
         let index = Buf::<T, N>::wrap_add(self.head, self.len);
         let slot = unsafe { self.buf.write(index, value) };
@@ -156,7 +162,8 @@ impl<T, const N: usize> InlineDeque<T, N> {
         let index = self.head;
         self.head = Buf::<T, N>::wrap_add(self.head, 1);
         self.len -= 1;
-        unsafe { Some(self.buf.assume_init_read(index)) }
+        let value = unsafe { self.buf.assume_init_read(index) };
+        Some(value)
     }
 
     pub fn pop_front_if<F>(&mut self, predicate: F) -> Option<T>
@@ -177,7 +184,8 @@ impl<T, const N: usize> InlineDeque<T, N> {
         }
         self.len -= 1;
         let index = Buf::<T, N>::wrap_add(self.head, self.len);
-        unsafe { Some(self.buf.assume_init_read(index)) }
+        let value = unsafe { self.buf.assume_init_read(index) };
+        Some(value)
     }
 
     pub fn pop_back_if<F>(&mut self, predicate: F) -> Option<T>
@@ -199,10 +207,12 @@ impl<T, const N: usize> InlineDeque<T, N> {
     pub fn insert_mut(&mut self, index: usize, value: T) -> Result<&mut T, Error<T>> {
         if index > self.len {
             let upper = UpperBound::Included(self.len);
-            return Err(Error::index_out_of_bounds(index, upper).with_value(value));
+            let error = Error::index_out_of_bounds(index, upper).with_value(value);
+            return Err(error);
         }
         if self.len == N {
-            return Err(Error::capacity_overflow().with_value(value));
+            let error = Error::capacity_exceeded().with_value(value);
+            return Err(error);
         }
         let prefix_len = index;
         let suffix_len = self.len - prefix_len;
@@ -288,11 +298,13 @@ impl<T, const N: usize> InlineDeque<T, N> {
     pub const fn swap(&mut self, i: usize, j: usize) -> Result<(), Error> {
         if i >= self.len {
             let upper = UpperBound::Excluded(self.len);
-            return Err(Error::index_out_of_bounds(i, upper));
+            let error = Error::index_out_of_bounds(i, upper);
+            return Err(error);
         }
         if j >= self.len {
             let upper = UpperBound::Excluded(self.len);
-            return Err(Error::index_out_of_bounds(j, upper));
+            let error = Error::index_out_of_bounds(j, upper);
+            return Err(error);
         }
         let i = self.physical_index(i);
         let j = self.physical_index(j);
@@ -447,7 +459,8 @@ impl<T, const N: usize> InlineDeque<T, N> {
         T: Clone,
     {
         if len > N {
-            return Err(Error::capacity_overflow().with_value(value));
+            let error = Error::capacity_exceeded().with_value(value);
+            return Err(error);
         }
         if len <= self.len {
             self.truncate(len);
@@ -512,7 +525,8 @@ impl<T, const N: usize> InlineDeque<T, N> {
         F: FnMut(usize) -> T,
     {
         if len > N {
-            return Err(Error::capacity_overflow());
+            let error = Error::capacity_exceeded();
+            return Err(error);
         }
         if len <= self.len {
             self.truncate(len);
@@ -624,18 +638,19 @@ impl<T, const N: usize> InlineDeque<T, N> {
     pub const fn split_off(&mut self, at: usize) -> Result<Self, Error> {
         if at > self.len {
             let upper = UpperBound::Excluded(self.len);
-            return Err(Error::index_out_of_bounds(at, upper));
+            let error = Error::index_out_of_bounds(at, upper);
+            return Err(error);
         }
         let mut result = Self::new();
-        let src_len = self.len;
-        let dst_len = self.len - at;
+        let total_len = self.len;
+        let result_len = self.len - at;
         self.len = at;
         let head_to_end = N - self.head;
-        if src_len <= head_to_end {
+        if total_len <= head_to_end {
             unsafe {
                 let src_index = self.head + at;
                 let dst_index = 0;
-                let count = dst_len;
+                let count = result_len;
                 buf::copy_nonoverlapping(&self.buf, &mut result.buf, src_index, dst_index, count);
             }
         } else if at < head_to_end {
@@ -646,18 +661,18 @@ impl<T, const N: usize> InlineDeque<T, N> {
                 buf::copy_nonoverlapping(&self.buf, &mut result.buf, src_index, dst_index, count);
                 let src_index = 0;
                 let dst_index = count;
-                let count = dst_len - count;
+                let count = result_len - count;
                 buf::copy_nonoverlapping(&self.buf, &mut result.buf, src_index, dst_index, count);
             }
         } else {
             unsafe {
                 let src_index = at - head_to_end;
                 let dst_index = 0;
-                let count = dst_len;
+                let count = result_len;
                 buf::copy_nonoverlapping(&self.buf, &mut result.buf, src_index, dst_index, count);
             }
         }
-        result.len = dst_len;
+        result.len = result_len;
         Ok(result)
     }
 
@@ -780,26 +795,25 @@ impl<T, const N: usize> InlineDeque<T, N> {
     }
 
     pub(crate) const fn slice_spans(&self) -> (Span, Span) {
-        let prefix;
-        let suffix;
         let head_to_end = N - self.head;
         if self.len <= head_to_end {
-            prefix = Span {
+            let prefix = Span {
                 start: self.head,
                 len: self.len,
             };
-            suffix = Span { start: 0, len: 0 };
+            let suffix = Span { start: 0, len: 0 };
+            (prefix, suffix)
         } else {
-            prefix = Span {
+            let prefix = Span {
                 start: self.head,
                 len: head_to_end,
             };
-            suffix = Span {
+            let suffix = Span {
                 start: 0,
                 len: self.len - head_to_end,
             };
+            (prefix, suffix)
         }
-        (prefix, suffix)
     }
 
     /// The caller must ensure that:
@@ -829,31 +843,32 @@ impl<T, const N: usize> InlineDeque<T, N> {
         };
         let range = start..end;
         let head_to_end = N - self.head;
-        let prefix;
-        let suffix;
+
         if end <= head_to_end {
-            prefix = Span {
+            let prefix = Span {
                 start: self.head + range.start,
                 len: range.end - range.start,
             };
-            suffix = Span { start: 0, len: 0 };
+            let suffix = Span { start: 0, len: 0 };
+            Some((prefix, suffix))
         } else if start < head_to_end {
-            prefix = Span {
+            let prefix = Span {
                 start: self.head + range.start,
                 len: head_to_end - range.start,
             };
-            suffix = Span {
+            let suffix = Span {
                 start: 0,
                 len: range.end - head_to_end,
             };
+            Some((prefix, suffix))
         } else {
-            prefix = Span { start: N, len: 0 };
-            suffix = Span {
+            let prefix = Span { start: N, len: 0 };
+            let suffix = Span {
                 start: range.start - head_to_end,
                 len: range.end - range.start,
             };
+            Some((prefix, suffix))
         }
-        Some((prefix, suffix))
     }
 }
 
@@ -912,7 +927,7 @@ impl<T, const N: usize> Index<usize> for InlineDeque<T, N> {
         match self.get(index) {
             None => {
                 let upper = UpperBound::Excluded(len);
-                let error = IndexOutOfBounds::new(index, upper);
+                let error = Error::index_out_of_bounds(index, upper);
                 panic!("{error}")
             }
             Some(output) => output,
@@ -926,7 +941,7 @@ impl<T, const N: usize> IndexMut<usize> for InlineDeque<T, N> {
         match self.get_mut(index) {
             None => {
                 let upper = UpperBound::Excluded(len);
-                let error = IndexOutOfBounds::new(index, upper);
+                let error = Error::index_out_of_bounds(index, upper);
                 panic!("{error}")
             }
             Some(output) => output,

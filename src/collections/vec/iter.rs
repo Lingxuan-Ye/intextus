@@ -123,7 +123,8 @@ impl<T, const N: usize> Iterator for IntoIter<T, N> {
         let index = self.start();
         unsafe {
             self.set_start(index + 1);
-            Some(self.buf().assume_init_read(index))
+            let value = self.buf().assume_init_read(index);
+            Some(value)
         }
     }
 
@@ -150,7 +151,8 @@ impl<T, const N: usize> Iterator for IntoIter<T, N> {
         unsafe {
             self.set_start(index + 1);
             self.buf_mut().assume_init_drop(to_drop);
-            Some(self.buf().assume_init_read(index))
+            let value = self.buf().assume_init_read(index);
+            Some(value)
         }
     }
 
@@ -188,7 +190,8 @@ impl<T, const N: usize> DoubleEndedIterator for IntoIter<T, N> {
         let index = self.end() - 1;
         unsafe {
             self.set_end(index);
-            Some(self.buf().assume_init_read(index))
+            let value = self.buf().assume_init_read(index);
+            Some(value)
         }
     }
 
@@ -206,7 +209,8 @@ impl<T, const N: usize> DoubleEndedIterator for IntoIter<T, N> {
         unsafe {
             self.set_end(index);
             self.buf_mut().assume_init_drop(to_drop);
-            Some(self.buf().assume_init_read(index))
+            let value = self.buf().assume_init_read(index);
+            Some(value)
         }
     }
 
