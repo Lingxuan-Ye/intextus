@@ -265,7 +265,7 @@ impl<const N: usize> InlineString<N> {
     ///
     /// - `index` is a char boundary.
     /// - `index + char.len_utf8() <= N`.
-    pub(crate) const unsafe fn write(&mut self, index: usize, char: char) {
+    const unsafe fn write(&mut self, index: usize, char: char) {
         let code = char as u32;
         let dst = unsafe { self.bytes.as_mut_ptr().add(index) };
         match char.len_utf8() {
