@@ -4,4 +4,4 @@
 [![Documentation](https://docs.rs/intextus/badge.svg)](https://docs.rs/intextus)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-Inline collections.
+Inline collections and string.

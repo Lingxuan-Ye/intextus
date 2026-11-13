@@ -1,10 +1,10 @@
 use super::InlineString;
-use crate::deque::InlineDeque;
-use crate::error::StringError;
-use crate::vec::InlineVec;
+use super::error::Error;
+use crate::collections::deque::InlineDeque;
+use crate::collections::vec::InlineVec;
 
 impl<const N: usize> TryFrom<&str> for InlineString<N> {
-    type Error = StringError;
+    type Error = Error;
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         let mut result = Self::new();
@@ -13,8 +13,16 @@ impl<const N: usize> TryFrom<&str> for InlineString<N> {
     }
 }
 
+impl<const N: usize> TryFrom<&[u8]> for InlineString<N> {
+    type Error = Error;
+
+    fn try_from(value: &[u8]) -> Result<Self, Self::Error> {
+        Self::from_utf8(value)
+    }
+}
+
 impl<const N: usize, const M: usize> TryFrom<InlineVec<u8, M>> for InlineString<N> {
-    type Error = StringError<InlineVec<u8, M>>;
+    type Error = Error<InlineVec<u8, M>>;
 
     fn try_from(value: InlineVec<u8, M>) -> Result<Self, Self::Error> {
         let bytes = value.as_slice();
@@ -23,16 +31,18 @@ impl<const N: usize, const M: usize> TryFrom<InlineVec<u8, M>> for InlineString<
 }
 
 impl<const N: usize, const M: usize> TryFrom<InlineDeque<u8, M>> for InlineString<N> {
-    type Error = StringError<InlineDeque<u8, M>>;
+    type Error = Error<InlineDeque<u8, M>>;
 
     fn try_from(value: InlineDeque<u8, M>) -> Result<Self, Self::Error> {
         let mut result = Self::new();
         let (prefix, suffix) = value.as_slices();
         if let Err(error) = result.push_utf8(prefix) {
-            return Err(error.with_value(value));
+            let error = error.with_value(value);
+            return Err(error);
         }
         if let Err(error) = result.push_utf8(suffix) {
-            return Err(error.with_value(value));
+            let error = error.with_value(value);
+            return Err(error);
         }
         Ok(result)
     }

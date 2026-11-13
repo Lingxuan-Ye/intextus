@@ -1,8 +1,8 @@
 use core::hint;
 use core::mem;
-use core::ops::Range as LegacyRange;
 use core::ptr;
 use core::range::Range;
+use core::range::legacy::Range as LegacyRange;
 
 #[derive(Debug)]
 pub(crate) struct Buf<T, const N: usize>([mem::MaybeUninit<T>; N]);
@@ -112,8 +112,7 @@ impl<T, const N: usize> Buf<T, N> {
         value: <I::Output as MaybeUninit>::Init,
     ) -> &'a mut <I::Output as MaybeUninit>::Init
     where
-        I: BufIndex<T, N>,
-        I::Output: MaybeUninitExt + 'a,
+        I: BufIndex<T, N, Output: MaybeUninitExt + 'a>,
     {
         unsafe { self.get_unchecked_mut(index).write(value) }
     }
@@ -127,13 +126,9 @@ impl<T, const N: usize> Buf<T, N> {
     ///   satisfied.
     ///
     /// After calling this method, the value at `index` is considered uninitialized.
-    pub(crate) unsafe fn assume_init_read<'a, I>(
-        &'a self,
-        index: I,
-    ) -> <I::Output as MaybeUninit>::Init
+    pub(crate) unsafe fn assume_init_read<I>(&self, index: I) -> <I::Output as MaybeUninit>::Init
     where
-        I: BufIndex<T, N>,
-        I::Output: MaybeUninitExt + 'a,
+        I: BufIndex<T, N, Output: MaybeUninitExt>,
     {
         unsafe { self.get_unchecked(index).assume_init_read() }
     }
@@ -150,8 +145,7 @@ impl<T, const N: usize> Buf<T, N> {
         index: I,
     ) -> &'a <I::Output as MaybeUninit>::Init
     where
-        I: BufIndex<T, N>,
-        I::Output: 'a,
+        I: BufIndex<T, N, Output: 'a>,
     {
         unsafe { self.get_unchecked(index).assume_init_ref() }
     }
@@ -168,8 +162,7 @@ impl<T, const N: usize> Buf<T, N> {
         index: I,
     ) -> &'a mut <I::Output as MaybeUninit>::Init
     where
-        I: BufIndex<T, N>,
-        I::Output: 'a,
+        I: BufIndex<T, N, Output: 'a>,
     {
         unsafe { self.get_unchecked_mut(index).assume_init_mut() }
     }
@@ -181,10 +174,9 @@ impl<T, const N: usize> Buf<T, N> {
     /// - `index` is in bounds.
     /// - The value at `index` is initialized and all additional invariants are
     ///   satisfied.
-    pub(crate) unsafe fn assume_init_drop<'a, I>(&'a mut self, index: I)
+    pub(crate) unsafe fn assume_init_drop<I>(&mut self, index: I)
     where
         I: BufIndex<T, N>,
-        I::Output: 'a,
     {
         unsafe {
             self.get_unchecked_mut(index).assume_init_drop();

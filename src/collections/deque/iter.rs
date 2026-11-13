@@ -32,7 +32,8 @@ impl<T, const N: usize> InlineDeque<T, N> {
             let prefix = slice::from_raw_parts(prefix_ptr, prefix_span.len).iter();
             let suffix_ptr = base.add(suffix_span.start);
             let suffix = slice::from_raw_parts(suffix_ptr, suffix_span.len).iter();
-            Some(Iter { prefix, suffix })
+            let iter = Iter { prefix, suffix };
+            Some(iter)
         }
     }
 
@@ -47,7 +48,8 @@ impl<T, const N: usize> InlineDeque<T, N> {
             let prefix = slice::from_raw_parts_mut(prefix_ptr, prefix_span.len).iter_mut();
             let suffix_ptr = base.add(suffix_span.start);
             let suffix = slice::from_raw_parts_mut(suffix_ptr, suffix_span.len).iter_mut();
-            Some(IterMut { prefix, suffix })
+            let iter = IterMut { prefix, suffix };
+            Some(iter)
         }
     }
 }
@@ -120,8 +122,8 @@ impl<'a, T> Iterator for Iter<'a, T> {
     type Item = &'a T;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if let Some(item) = self.prefix.next() {
-            Some(item)
+        if let Some(value) = self.prefix.next() {
+            Some(value)
         } else {
             mem::swap(&mut self.prefix, &mut self.suffix);
             self.prefix.next()
@@ -158,8 +160,8 @@ impl<T> ExactSizeIterator for Iter<'_, T> {
 
 impl<T> DoubleEndedIterator for Iter<'_, T> {
     fn next_back(&mut self) -> Option<Self::Item> {
-        if let Some(item) = self.suffix.next_back() {
-            Some(item)
+        if let Some(value) = self.suffix.next_back() {
+            Some(value)
         } else {
             mem::swap(&mut self.prefix, &mut self.suffix);
             self.suffix.next_back()
@@ -213,8 +215,8 @@ impl<'a, T> Iterator for IterMut<'a, T> {
     type Item = &'a mut T;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if let Some(item) = self.prefix.next() {
-            Some(item)
+        if let Some(value) = self.prefix.next() {
+            Some(value)
         } else {
             mem::swap(&mut self.prefix, &mut self.suffix);
             self.prefix.next()
@@ -251,8 +253,8 @@ impl<T> ExactSizeIterator for IterMut<'_, T> {
 
 impl<T> DoubleEndedIterator for IterMut<'_, T> {
     fn next_back(&mut self) -> Option<Self::Item> {
-        if let Some(item) = self.suffix.next_back() {
-            Some(item)
+        if let Some(value) = self.suffix.next_back() {
+            Some(value)
         } else {
             mem::swap(&mut self.prefix, &mut self.suffix);
             self.suffix.next_back()
