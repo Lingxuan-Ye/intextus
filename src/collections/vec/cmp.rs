@@ -16,7 +16,13 @@ where
     T: PartialEq<U>,
 {
     fn eq(&self, other: &InlineDeque<U, M>) -> bool {
-        self.as_slice().eq(other)
+        if self.len() != other.len() {
+            return false;
+        }
+        let rhs = other.as_slices();
+        let mid = rhs.0.len();
+        let lhs = unsafe { self.split_at_unchecked(mid) };
+        lhs.0.eq(rhs.0) && lhs.1.eq(rhs.1)
     }
 }
 
@@ -34,7 +40,7 @@ where
     T: PartialEq<U>,
 {
     fn eq(&self, other: &&[U; M]) -> bool {
-        self.as_slice().eq(other.as_slice())
+        self.as_slice().eq(*other)
     }
 }
 
@@ -43,7 +49,7 @@ where
     T: PartialEq<U>,
 {
     fn eq(&self, other: &&mut [U; M]) -> bool {
-        self.as_slice().eq(other.as_slice())
+        self.as_slice().eq(*other)
     }
 }
 
@@ -74,42 +80,6 @@ where
     }
 }
 
-impl<T, const N: usize, U, const M: usize> PartialEq<InlineVec<U, M>> for [T; N]
-where
-    T: PartialEq<U>,
-{
-    fn eq(&self, other: &InlineVec<U, M>) -> bool {
-        self.eq(other.as_slice())
-    }
-}
-
-impl<T, U, const M: usize> PartialEq<InlineVec<U, M>> for [T]
-where
-    T: PartialEq<U>,
-{
-    fn eq(&self, other: &InlineVec<U, M>) -> bool {
-        self.eq(other.as_slice())
-    }
-}
-
-impl<T, U, const M: usize> PartialEq<InlineVec<U, M>> for &[T]
-where
-    T: PartialEq<U>,
-{
-    fn eq(&self, other: &InlineVec<U, M>) -> bool {
-        self[..].eq(other.as_slice())
-    }
-}
-
-impl<T, U, const M: usize> PartialEq<InlineVec<U, M>> for &mut [T]
-where
-    T: PartialEq<U>,
-{
-    fn eq(&self, other: &InlineVec<U, M>) -> bool {
-        self[..].eq(other.as_slice())
-    }
-}
-
 impl<T, const N: usize> Eq for InlineVec<T, N> where T: Eq {}
 
 impl<T, const N: usize, const M: usize> PartialOrd<InlineVec<T, M>> for InlineVec<T, N>
@@ -117,7 +87,7 @@ where
     T: PartialOrd,
 {
     fn partial_cmp(&self, other: &InlineVec<T, M>) -> Option<Ordering> {
-        self.as_slice().partial_cmp(other)
+        self.as_slice().partial_cmp(other.as_slice())
     }
 }
 
@@ -145,24 +115,6 @@ where
 {
     fn partial_cmp(&self, other: &[T]) -> Option<Ordering> {
         self.as_slice().partial_cmp(other)
-    }
-}
-
-impl<T, const N: usize, const M: usize> PartialOrd<InlineVec<T, M>> for [T; N]
-where
-    T: PartialOrd,
-{
-    fn partial_cmp(&self, other: &InlineVec<T, M>) -> Option<Ordering> {
-        self.as_slice().partial_cmp(other.as_slice())
-    }
-}
-
-impl<T, const N: usize> PartialOrd<InlineVec<T, N>> for [T]
-where
-    T: PartialOrd,
-{
-    fn partial_cmp(&self, other: &InlineVec<T, N>) -> Option<Ordering> {
-        self.partial_cmp(other.as_slice())
     }
 }
 

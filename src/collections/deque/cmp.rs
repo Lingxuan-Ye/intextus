@@ -80,48 +80,6 @@ where
     }
 }
 
-impl<T, const N: usize, U, const M: usize> PartialEq<InlineDeque<U, M>> for [T; N]
-where
-    T: PartialEq<U>,
-{
-    fn eq(&self, other: &InlineDeque<U, M>) -> bool {
-        self.as_slice().eq(other)
-    }
-}
-
-impl<T, U, const M: usize> PartialEq<InlineDeque<U, M>> for [T]
-where
-    T: PartialEq<U>,
-{
-    fn eq(&self, other: &InlineDeque<U, M>) -> bool {
-        if self.len() != other.len() {
-            return false;
-        }
-        let rhs = other.as_slices();
-        let mid = rhs.0.len();
-        let lhs = unsafe { self.split_at_unchecked(mid) };
-        lhs.0.eq(rhs.0) && lhs.1.eq(rhs.1)
-    }
-}
-
-impl<T, U, const M: usize> PartialEq<InlineDeque<U, M>> for &[T]
-where
-    T: PartialEq<U>,
-{
-    fn eq(&self, other: &InlineDeque<U, M>) -> bool {
-        self[..].eq(other)
-    }
-}
-
-impl<T, U, const M: usize> PartialEq<InlineDeque<U, M>> for &mut [T]
-where
-    T: PartialEq<U>,
-{
-    fn eq(&self, other: &InlineDeque<U, M>) -> bool {
-        self[..].eq(other)
-    }
-}
-
 impl<T, const N: usize> Eq for InlineDeque<T, N> where T: Eq {}
 
 impl<T, const N: usize, const M: usize> PartialOrd<InlineDeque<T, M>> for InlineDeque<T, N>
@@ -156,24 +114,6 @@ where
     T: PartialOrd,
 {
     fn partial_cmp(&self, other: &[T]) -> Option<Ordering> {
-        self.iter().partial_cmp(other)
-    }
-}
-
-impl<T, const N: usize, const M: usize> PartialOrd<InlineDeque<T, M>> for [T; N]
-where
-    T: PartialOrd,
-{
-    fn partial_cmp(&self, other: &InlineDeque<T, M>) -> Option<Ordering> {
-        self.iter().partial_cmp(other)
-    }
-}
-
-impl<T, const N: usize> PartialOrd<InlineDeque<T, N>> for [T]
-where
-    T: PartialOrd,
-{
-    fn partial_cmp(&self, other: &InlineDeque<T, N>) -> Option<Ordering> {
         self.iter().partial_cmp(other)
     }
 }
