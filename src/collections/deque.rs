@@ -1,6 +1,7 @@
 pub use self::iter::{IntoIter, Iter, IterMut};
 
-use super::error::{Error, UpperBound};
+use super::error;
+use super::error::CapacityError;
 use crate::buf;
 use crate::buf::{Buf, Span};
 use core::cmp::Ordering;
@@ -124,13 +125,13 @@ impl<T, const N: usize> InlineDeque<T, N> {
         self.get_mut(index)
     }
 
-    pub fn push_front(&mut self, value: T) -> Result<(), Error<T>> {
+    pub fn push_front(&mut self, value: T) -> Result<(), CapacityError<T>> {
         self.push_front_mut(value).map(|_| ())
     }
 
-    pub fn push_front_mut(&mut self, value: T) -> Result<&mut T, Error<T>> {
+    pub fn push_front_mut(&mut self, value: T) -> Result<&mut T, CapacityError<T>> {
         if self.len == N {
-            let error = Error::capacity_exceeded().with_value(value);
+            let error = CapacityError(value);
             return Err(error);
         }
         let index = Buf::<T, N>::wrap_sub(self.head, 1);
@@ -140,13 +141,13 @@ impl<T, const N: usize> InlineDeque<T, N> {
         Ok(slot)
     }
 
-    pub fn push_back(&mut self, value: T) -> Result<(), Error<T>> {
+    pub fn push_back(&mut self, value: T) -> Result<(), CapacityError<T>> {
         self.push_back_mut(value).map(|_| ())
     }
 
-    pub fn push_back_mut(&mut self, value: T) -> Result<&mut T, Error<T>> {
+    pub fn push_back_mut(&mut self, value: T) -> Result<&mut T, CapacityError<T>> {
         if self.len == N {
-            let error = Error::capacity_exceeded().with_value(value);
+            let error = CapacityError(value);
             return Err(error);
         }
         let index = Buf::<T, N>::wrap_add(self.head, self.len);
@@ -200,18 +201,18 @@ impl<T, const N: usize> InlineDeque<T, N> {
         }
     }
 
-    pub fn insert(&mut self, index: usize, value: T) -> Result<(), Error<T>> {
+    #[track_caller]
+    pub fn insert(&mut self, index: usize, value: T) -> Result<(), CapacityError<T>> {
         self.insert_mut(index, value).map(|_| ())
     }
 
-    pub fn insert_mut(&mut self, index: usize, value: T) -> Result<&mut T, Error<T>> {
+    #[track_caller]
+    pub fn insert_mut(&mut self, index: usize, value: T) -> Result<&mut T, CapacityError<T>> {
         if index > self.len {
-            let upper = UpperBound::Included(self.len);
-            let error = Error::index_out_of_bounds(index, upper).with_value(value);
-            return Err(error);
+            error::index_out_of_bounds(index, self.len);
         }
         if self.len == N {
-            let error = Error::capacity_exceeded().with_value(value);
+            let error = CapacityError(value);
             return Err(error);
         }
         let prefix_len = index;
@@ -295,23 +296,13 @@ impl<T, const N: usize> InlineDeque<T, N> {
         Some(value)
     }
 
-    pub const fn swap(&mut self, i: usize, j: usize) -> Result<(), Error> {
-        if i >= self.len {
-            let upper = UpperBound::Excluded(self.len);
-            let error = Error::index_out_of_bounds(i, upper);
-            return Err(error);
-        }
-        if j >= self.len {
-            let upper = UpperBound::Excluded(self.len);
-            let error = Error::index_out_of_bounds(j, upper);
-            return Err(error);
-        }
-        let i = self.physical_index(i);
-        let j = self.physical_index(j);
+    #[track_caller]
+    pub fn swap(&mut self, i: usize, j: usize) {
+        let _ = &self[i];
+        let _ = &self[j];
         unsafe {
             self.buf.swap(i, j);
         }
-        Ok(())
     }
 
     pub fn extend<I>(&mut self, iter: I) -> I::IntoIter
@@ -454,12 +445,12 @@ impl<T, const N: usize> InlineDeque<T, N> {
         iter.as_slice()
     }
 
-    pub fn resize(&mut self, len: usize, value: T) -> Result<Option<T>, Error<T>>
+    pub fn resize(&mut self, len: usize, value: T) -> Result<Option<T>, CapacityError<T>>
     where
         T: Clone,
     {
         if len > N {
-            let error = Error::capacity_exceeded().with_value(value);
+            let error = CapacityError(value);
             return Err(error);
         }
         if len <= self.len {
@@ -520,12 +511,12 @@ impl<T, const N: usize> InlineDeque<T, N> {
         Ok(None)
     }
 
-    pub fn resize_with<F>(&mut self, len: usize, mut f: F) -> Result<(), Error>
+    pub fn resize_with<F>(&mut self, len: usize, mut f: F) -> Result<(), CapacityError>
     where
         F: FnMut(usize) -> T,
     {
         if len > N {
-            let error = Error::capacity_exceeded();
+            let error = CapacityError(());
             return Err(error);
         }
         if len <= self.len {
@@ -635,11 +626,10 @@ impl<T, const N: usize> InlineDeque<T, N> {
         }
     }
 
-    pub const fn split_off(&mut self, at: usize) -> Result<Self, Error> {
+    #[track_caller]
+    pub fn split_off(&mut self, at: usize) -> Self {
         if at > self.len {
-            let upper = UpperBound::Excluded(self.len);
-            let error = Error::index_out_of_bounds(at, upper);
-            return Err(error);
+            error::index_out_of_bounds(at, self.len);
         }
         let mut result = Self::new();
         let total_len = self.len;
@@ -673,14 +663,14 @@ impl<T, const N: usize> InlineDeque<T, N> {
             }
         }
         result.len = result_len;
-        Ok(result)
+        result
     }
 
-    pub const fn rotate_left(&mut self, n: usize) {
-        if self.len == 0 {
-            return;
+    #[track_caller]
+    pub fn rotate_left(&mut self, n: usize) {
+        if n > self.len {
+            error::index_out_of_bounds(n, self.len);
         }
-        let n = n % self.len;
         let prefix_len = n;
         let suffix_len = self.len - n;
         if prefix_len <= suffix_len {
@@ -698,11 +688,11 @@ impl<T, const N: usize> InlineDeque<T, N> {
         }
     }
 
-    pub const fn rotate_right(&mut self, n: usize) {
-        if self.len == 0 {
-            return;
+    #[track_caller]
+    pub fn rotate_right(&mut self, n: usize) {
+        if n > self.len {
+            error::index_out_of_bounds(n, self.len);
         }
-        let n = n % self.len;
         let prefix_len = self.len - n;
         let suffix_len = n;
         if suffix_len <= prefix_len {
@@ -877,11 +867,7 @@ impl<T, const N: usize> Index<usize> for InlineDeque<T, N> {
     fn index(&self, index: usize) -> &Self::Output {
         let len = self.len;
         match self.get(index) {
-            None => {
-                let upper = UpperBound::Excluded(len);
-                let error = Error::index_out_of_bounds(index, upper);
-                panic!("{error}")
-            }
+            None => error::index_out_of_bounds(index, len),
             Some(output) => output,
         }
     }
@@ -891,11 +877,7 @@ impl<T, const N: usize> IndexMut<usize> for InlineDeque<T, N> {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         let len = self.len;
         match self.get_mut(index) {
-            None => {
-                let upper = UpperBound::Excluded(len);
-                let error = Error::index_out_of_bounds(index, upper);
-                panic!("{error}")
-            }
+            None => error::index_out_of_bounds(index, len),
             Some(output) => output,
         }
     }

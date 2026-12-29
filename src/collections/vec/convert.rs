@@ -1,5 +1,5 @@
 use super::super::deque::InlineDeque;
-use super::super::error::Error;
+use super::super::error::CapacityError;
 use super::InlineVec;
 use crate::buf;
 use crate::string::InlineString;
@@ -7,11 +7,11 @@ use core::mem::ManuallyDrop;
 use core::ptr;
 
 impl<T, const N: usize, const M: usize> TryFrom<[T; M]> for InlineVec<T, N> {
-    type Error = Error<[T; M]>;
+    type Error = CapacityError<[T; M]>;
 
     fn try_from(value: [T; M]) -> Result<Self, Self::Error> {
         if M > N {
-            let error = Error::capacity_exceeded().with_value(value);
+            let error = CapacityError(value);
             return Err(error);
         }
         let value = ManuallyDrop::new(value);
@@ -28,12 +28,12 @@ impl<T, const N: usize, const M: usize> TryFrom<[T; M]> for InlineVec<T, N> {
 }
 
 impl<T, const N: usize, const M: usize> TryFrom<InlineDeque<T, M>> for InlineVec<T, N> {
-    type Error = Error<InlineDeque<T, M>>;
+    type Error = CapacityError<InlineDeque<T, M>>;
 
     fn try_from(value: InlineDeque<T, M>) -> Result<Self, Self::Error> {
         let len = value.len();
         if len > N {
-            let error = Error::capacity_exceeded().with_value(value);
+            let error = CapacityError(value);
             return Err(error);
         }
         let value = ManuallyDrop::new(value);
@@ -55,12 +55,12 @@ impl<T, const N: usize, const M: usize> TryFrom<InlineDeque<T, M>> for InlineVec
 }
 
 impl<const N: usize, const M: usize> TryFrom<InlineString<M>> for InlineVec<u8, N> {
-    type Error = Error<InlineString<M>>;
+    type Error = CapacityError<InlineString<M>>;
 
     fn try_from(value: InlineString<M>) -> Result<Self, Self::Error> {
         let len = value.len();
         if len > N {
-            let error = Error::capacity_exceeded().with_value(value);
+            let error = CapacityError(value);
             return Err(error);
         }
         let mut result = Self::new();
