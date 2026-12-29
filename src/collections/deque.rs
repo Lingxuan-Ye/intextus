@@ -6,7 +6,7 @@ use crate::buf::{Buf, Span};
 use core::cmp::Ordering;
 use core::fmt;
 use core::hash::{Hash, Hasher};
-use core::ops::{Bound, Index, IndexMut, RangeBounds};
+use core::ops::{Index, IndexMut};
 use core::slice;
 
 mod cmp;
@@ -821,54 +821,6 @@ impl<T, const N: usize> InlineDeque<T, N> {
     /// - `index <= N`.
     const fn physical_index(&self, index: usize) -> usize {
         Buf::<T, N>::wrap_add(self.head, index)
-    }
-
-    fn physical_spans<R>(&self, range: R) -> Option<(Span, Span)>
-    where
-        R: RangeBounds<usize>,
-    {
-        let end = match range.end_bound() {
-            Bound::Included(&end) if end >= self.len => return None,
-            Bound::Included(&end) => end + 1,
-            Bound::Excluded(&end) if end > self.len => return None,
-            Bound::Excluded(&end) => end,
-            Bound::Unbounded => self.len,
-        };
-        let start = match range.start_bound() {
-            Bound::Included(&start) if start > end => return None,
-            Bound::Included(&start) => start,
-            Bound::Excluded(&start) if start >= end => return None,
-            Bound::Excluded(&start) => start + 1,
-            Bound::Unbounded => 0,
-        };
-        let range = start..end;
-        let head_to_end = N - self.head;
-
-        if end <= head_to_end {
-            let prefix = Span {
-                start: self.head + range.start,
-                len: range.end - range.start,
-            };
-            let suffix = Span { start: 0, len: 0 };
-            Some((prefix, suffix))
-        } else if start < head_to_end {
-            let prefix = Span {
-                start: self.head + range.start,
-                len: head_to_end - range.start,
-            };
-            let suffix = Span {
-                start: 0,
-                len: range.end - head_to_end,
-            };
-            Some((prefix, suffix))
-        } else {
-            let prefix = Span { start: N, len: 0 };
-            let suffix = Span {
-                start: range.start - head_to_end,
-                len: range.end - range.start,
-            };
-            Some((prefix, suffix))
-        }
     }
 }
 
