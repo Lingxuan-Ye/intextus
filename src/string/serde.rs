@@ -28,8 +28,8 @@ struct InlineStringVisitor<const N: usize>;
 impl<'de, const N: usize> Visitor<'de> for InlineStringVisitor<N> {
     type Value = InlineString<N>;
 
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> core::fmt::Result {
-        formatter.write_str("struct InlineString")
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a string")
     }
 
     fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
