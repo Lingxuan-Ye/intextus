@@ -1,6 +1,6 @@
 [package]
 name = "intextus"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 authors = ["Lingxuan Ye <ink@lingxuan.io>"]
 categories = ["data-structures", "no-std", "no-std::no-alloc"]
@@ -10,7 +10,7 @@ license = "MIT"
 description = "Inline collections and string."
 
 [dependencies.serde_core]
-version = "1.0.229"
+version = "1.0.230"
 default-features = false
 optional = true
 

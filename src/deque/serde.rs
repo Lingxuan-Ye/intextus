@@ -38,8 +38,8 @@ where
 {
     type Value = InlineDeque<T, N>;
 
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> core::fmt::Result {
-        formatter.write_str("struct InlineDeque")
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a sequence")
     }
 
     fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>

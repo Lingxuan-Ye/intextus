@@ -1,8 +1,9 @@
 use super::InlineDeque;
+use crate::buf::Span;
 use core::fmt;
 use core::iter::FusedIterator;
 use core::mem;
-use core::ops::RangeBounds;
+use core::ops::{Bound, RangeBounds};
 use core::range::Range;
 use core::slice;
 
@@ -50,6 +51,53 @@ impl<T, const N: usize> InlineDeque<T, N> {
             let suffix = slice::from_raw_parts_mut(suffix_ptr, suffix_span.len).iter_mut();
             let iter = IterMut { prefix, suffix };
             Some(iter)
+        }
+    }
+
+    fn physical_spans<R>(&self, range: R) -> Option<(Span, Span)>
+    where
+        R: RangeBounds<usize>,
+    {
+        let end = match range.end_bound() {
+            Bound::Included(&end) if end >= self.len => return None,
+            Bound::Included(&end) => end + 1,
+            Bound::Excluded(&end) if end > self.len => return None,
+            Bound::Excluded(&end) => end,
+            Bound::Unbounded => self.len,
+        };
+        let start = match range.start_bound() {
+            Bound::Included(&start) if start > end => return None,
+            Bound::Included(&start) => start,
+            Bound::Excluded(&start) if start >= end => return None,
+            Bound::Excluded(&start) => start + 1,
+            Bound::Unbounded => 0,
+        };
+        let range = start..end;
+        let head_to_end = N - self.head;
+        if end <= head_to_end {
+            let prefix = Span {
+                start: self.head + range.start,
+                len: range.end - range.start,
+            };
+            let suffix = Span { start: 0, len: 0 };
+            Some((prefix, suffix))
+        } else if start < head_to_end {
+            let prefix = Span {
+                start: self.head + range.start,
+                len: head_to_end - range.start,
+            };
+            let suffix = Span {
+                start: 0,
+                len: range.end - head_to_end,
+            };
+            Some((prefix, suffix))
+        } else {
+            let prefix = Span { start: N, len: 0 };
+            let suffix = Span {
+                start: range.start - head_to_end,
+                len: range.end - range.start,
+            };
+            Some((prefix, suffix))
         }
     }
 }

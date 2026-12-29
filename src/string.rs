@@ -1,13 +1,12 @@
-use self::error::Error;
 use crate::buf;
 use crate::buf::Buf;
-use crate::collections::vec::InlineVec;
+use crate::error;
+use crate::error::{CapacityError, FromUtf8Error, FromUtf16Error};
+use crate::vec::InlineVec;
 use core::borrow::{Borrow, BorrowMut};
 use core::fmt;
 use core::ops::{Deref, DerefMut, Index, IndexMut};
 use core::slice::SliceIndex;
-
-pub mod error;
 
 mod cmp;
 mod convert;
@@ -26,9 +25,10 @@ impl<const N: usize> InlineString<N> {
         Self { bytes }
     }
 
-    pub fn from_utf8(bytes: &[u8]) -> Result<Self, Error> {
+    pub fn from_utf8(bytes: &[u8]) -> Result<Self, FromUtf8Error> {
         let mut result = Self::new();
-        result.push_utf8(bytes)?;
+        let string = str::from_utf8(bytes)?;
+        result.push_str(string)?;
         Ok(result)
     }
 
@@ -36,7 +36,7 @@ impl<const N: usize> InlineString<N> {
         Self { bytes }
     }
 
-    pub fn from_utf8_lossy(bytes: &[u8]) -> Result<Self, Error> {
+    pub fn from_utf8_lossy(bytes: &[u8]) -> Result<Self, CapacityError> {
         let mut result = Self::new();
         for chunk in bytes.utf8_chunks() {
             let valid = chunk.valid();
@@ -48,17 +48,16 @@ impl<const N: usize> InlineString<N> {
         Ok(result)
     }
 
-    pub fn from_utf16(bytes: &[u16]) -> Result<Self, Error> {
+    pub fn from_utf16(bytes: &[u16]) -> Result<Self, FromUtf16Error> {
         let mut result = Self::new();
         let iter = bytes.iter().copied();
         for char in char::decode_utf16(iter) {
-            let char = char.map_err(Error::utf16_error)?;
-            result.push(char)?;
+            result.push(char?)?;
         }
         Ok(result)
     }
 
-    pub fn from_utf16_lossy(bytes: &[u16]) -> Result<Self, Error> {
+    pub fn from_utf16_lossy(bytes: &[u16]) -> Result<Self, CapacityError> {
         let mut result = Self::new();
         let iter = bytes.iter().copied();
         for char in char::decode_utf16(iter) {
@@ -106,11 +105,11 @@ impl<const N: usize> InlineString<N> {
         self.bytes
     }
 
-    pub const fn push(&mut self, char: char) -> Result<(), Error> {
+    pub const fn push(&mut self, char: char) -> Result<(), CapacityError> {
         let len = self.bytes.len();
         let char_len = char.len_utf8();
         if N - len < char_len {
-            let error = Error::capacity_exceeded();
+            let error = CapacityError(());
             return Err(error);
         }
         unsafe {
@@ -120,11 +119,11 @@ impl<const N: usize> InlineString<N> {
         Ok(())
     }
 
-    pub const fn push_str(&mut self, string: &str) -> Result<(), Error> {
+    pub const fn push_str(&mut self, string: &str) -> Result<(), CapacityError> {
         let len = self.bytes.len();
         let string_len = string.len();
         if N - len < string_len {
-            let error = Error::capacity_exceeded();
+            let error = CapacityError(());
             return Err(error);
         }
         unsafe {
@@ -147,15 +146,15 @@ impl<const N: usize> InlineString<N> {
         Some(char)
     }
 
-    pub const fn insert(&mut self, index: usize, char: char) -> Result<(), Error> {
+    #[track_caller]
+    pub fn insert(&mut self, index: usize, char: char) -> Result<(), CapacityError> {
         if !self.as_str().is_char_boundary(index) {
-            let error = Error::not_char_boundary(index);
-            return Err(error);
+            error::not_char_boundary(index);
         }
         let len = self.bytes.len();
         let char_len = char.len_utf8();
         if N - len < char_len {
-            let error = Error::capacity_exceeded();
+            let error = CapacityError(());
             return Err(error);
         }
         if index != len {
@@ -172,15 +171,15 @@ impl<const N: usize> InlineString<N> {
         Ok(())
     }
 
-    pub const fn insert_str(&mut self, index: usize, string: &str) -> Result<(), Error> {
+    #[track_caller]
+    pub fn insert_str(&mut self, index: usize, string: &str) -> Result<(), CapacityError> {
         if !self.as_str().is_char_boundary(index) {
-            let error = Error::not_char_boundary(index);
-            return Err(error);
+            error::not_char_boundary(index);
         }
         let len = self.bytes.len();
         let string_len = string.len();
         if N - len < string_len {
-            let error = Error::capacity_exceeded();
+            let error = CapacityError(());
             return Err(error);
         }
         if index != len {
@@ -218,19 +217,18 @@ impl<const N: usize> InlineString<N> {
         Some(char)
     }
 
-    pub fn truncate(&mut self, len: usize) -> Result<(), Error> {
+    #[track_caller]
+    pub fn truncate(&mut self, len: usize) {
         if len < self.bytes.len() && !self.as_str().is_char_boundary(len) {
-            let error = Error::not_char_boundary(len);
-            return Err(error);
+            error::not_char_boundary(len);
         }
         self.bytes.truncate(len);
-        Ok(())
     }
 
-    pub fn split_off(&mut self, at: usize) -> Result<Self, Error> {
+    #[track_caller]
+    pub fn split_off(&mut self, at: usize) -> Self {
         if !self.as_str().is_char_boundary(at) {
-            let error = Error::not_char_boundary(at);
-            return Err(error);
+            error::not_char_boundary(at);
         }
         let mut result = Self::new();
         let result_len = self.bytes.len() - at;
@@ -248,7 +246,7 @@ impl<const N: usize> InlineString<N> {
             );
             result.bytes.set_len(result_len);
         }
-        Ok(result)
+        result
     }
 
     pub fn clear(&mut self) {
@@ -265,7 +263,7 @@ impl<const N: usize> InlineString<N> {
     ///
     /// - `index` is a char boundary.
     /// - `index + char.len_utf8() <= N`.
-    pub(crate) const unsafe fn write(&mut self, index: usize, char: char) {
+    const unsafe fn write(&mut self, index: usize, char: char) {
         let code = char as u32;
         let dst = unsafe { self.bytes.as_mut_ptr().add(index) };
         match char.len_utf8() {
@@ -288,11 +286,6 @@ impl<const N: usize> InlineString<N> {
                 *dst.add(3) = (code & 0b0011_1111 | 0b1000_0000) as u8;
             },
         }
-    }
-
-    fn push_utf8(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        let string = str::from_utf8(bytes).map_err(Error::utf8_error)?;
-        self.push_str(string)
     }
 }
 
