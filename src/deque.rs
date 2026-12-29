@@ -1,9 +1,9 @@
 pub use self::iter::{IntoIter, Iter, IterMut};
 
-use super::error;
-use super::error::CapacityError;
 use crate::buf;
 use crate::buf::{Buf, Span};
+use crate::error;
+use crate::error::CapacityError;
 use core::cmp::Ordering;
 use core::fmt;
 use core::hash::{Hash, Hasher};

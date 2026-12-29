@@ -1,14 +1,12 @@
-use self::error::{FromUtf8Error, FromUtf16Error};
 use crate::buf;
 use crate::buf::Buf;
-use crate::collections::error::CapacityError;
-use crate::collections::vec::InlineVec;
+use crate::error;
+use crate::error::{CapacityError, FromUtf8Error, FromUtf16Error};
+use crate::vec::InlineVec;
 use core::borrow::{Borrow, BorrowMut};
 use core::fmt;
 use core::ops::{Deref, DerefMut, Index, IndexMut};
 use core::slice::SliceIndex;
-
-pub mod error;
 
 mod cmp;
 mod convert;

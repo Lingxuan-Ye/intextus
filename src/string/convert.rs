@@ -1,7 +1,6 @@
 use super::InlineString;
-use super::error::FromUtf8Error;
-use crate::collections::deque::InlineDeque;
-use crate::collections::error::CapacityError;
+use crate::deque::InlineDeque;
+use crate::error::{CapacityError, FromUtf8Error};
 use core::str::FromStr;
 
 impl<const N: usize> FromStr for InlineString<N> {

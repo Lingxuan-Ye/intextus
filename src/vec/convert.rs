@@ -1,7 +1,7 @@
-use super::super::deque::InlineDeque;
-use super::super::error::CapacityError;
 use super::InlineVec;
 use crate::buf;
+use crate::deque::InlineDeque;
+use crate::error::CapacityError;
 use crate::string::InlineString;
 use core::mem::ManuallyDrop;
 use core::ptr;
