@@ -2,7 +2,7 @@ use core::hint;
 use core::mem;
 use core::ptr;
 use core::range::Range;
-use core::range::legacy::Range as LegacyRange;
+use core::slice::SliceIndex;
 
 #[derive(Debug)]
 pub(crate) struct Buf<T, const N: usize>([mem::MaybeUninit<T>; N]);
@@ -518,8 +518,11 @@ pub(crate) trait BufIndex<T, const N: usize> {
     unsafe fn get_unchecked_mut(self, buf: &mut Buf<T, N>) -> &mut Self::Output;
 }
 
-impl<T, const N: usize> BufIndex<T, N> for usize {
-    type Output = mem::MaybeUninit<T>;
+impl<I, T, const N: usize> BufIndex<T, N> for I
+where
+    I: SliceIndex<[mem::MaybeUninit<T>], Output: MaybeUninit>,
+{
+    type Output = <I as SliceIndex<[mem::MaybeUninit<T>]>>::Output;
 
     unsafe fn get_unchecked(self, buf: &Buf<T, N>) -> &Self::Output {
         unsafe { buf.0.get_unchecked(self) }
@@ -541,30 +544,6 @@ impl<T, const N: usize> BufIndex<T, N> for Span {
     unsafe fn get_unchecked_mut(self, buf: &mut Buf<T, N>) -> &mut Self::Output {
         let range = Range::from(self);
         unsafe { buf.0.get_unchecked_mut(range) }
-    }
-}
-
-impl<T, const N: usize> BufIndex<T, N> for Range<usize> {
-    type Output = [mem::MaybeUninit<T>];
-
-    unsafe fn get_unchecked(self, buf: &Buf<T, N>) -> &Self::Output {
-        unsafe { buf.0.get_unchecked(self) }
-    }
-
-    unsafe fn get_unchecked_mut(self, buf: &mut Buf<T, N>) -> &mut Self::Output {
-        unsafe { buf.0.get_unchecked_mut(self) }
-    }
-}
-
-impl<T, const N: usize> BufIndex<T, N> for LegacyRange<usize> {
-    type Output = [mem::MaybeUninit<T>];
-
-    unsafe fn get_unchecked(self, buf: &Buf<T, N>) -> &Self::Output {
-        unsafe { buf.0.get_unchecked(self) }
-    }
-
-    unsafe fn get_unchecked_mut(self, buf: &mut Buf<T, N>) -> &mut Self::Output {
-        unsafe { buf.0.get_unchecked_mut(self) }
     }
 }
 
